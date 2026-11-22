@@ -211,7 +211,8 @@ fun LibraryScreen(
             .focusRequester(focus)
             .focusable(),
     ) {
-        ConsoleBackdrop(active?.platformId ?: platform?.id)
+        val cover = rememberCover(active, debounceMs = 450)
+        ConsoleBackdrop(active?.platformId ?: platform?.id, cover.image)
         Column(Modifier.fillMaxSize()) {
             ConsoleTopBar(title = title, leading = Glyph.BACK, onLeading = onBack) {
                 Text(
@@ -314,18 +315,28 @@ private fun BoxScope.GameFace(
             Brush.linearGradient(listOf(Color.hsv(hue, 0.42f, 0.46f), Color(0xFF11131C))),
         ),
     )
+    val art = rememberCachedCover(game)
     FileThumb(thumb, Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Text(
-                game.title,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.04).em,
-                lineHeight = 26.sp,
-                textAlign = TextAlign.Center,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
+        if (art != null) {
+            androidx.compose.foundation.Image(
+                art,
+                contentDescription = game.title,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
             )
+        } else {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    game.title,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.04).em,
+                    lineHeight = 26.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
     Box(

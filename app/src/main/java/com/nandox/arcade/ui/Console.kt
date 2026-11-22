@@ -347,7 +347,7 @@ fun ActionChip(label: String, enabled: Boolean = true, accent: Boolean = false, 
 }
 
 @Composable
-fun ConsoleBackdrop(platformId: String?) {
+fun ConsoleBackdrop(platformId: String?, cover: androidx.compose.ui.graphics.ImageBitmap? = null) {
     val blurred = Build.VERSION.SDK_INT >= 31
     Box(Modifier.fillMaxSize().background(ConsoleBg)) {
         Crossfade(platformId, animationSpec = tween(900), modifier = Modifier.fillMaxSize(), label = "backdrop") { id ->
@@ -369,6 +369,7 @@ fun ConsoleBackdrop(platformId: String?) {
                 }
             }
         }
+        CoverLayer(cover, strength = 0.78f)
         Box(
             Modifier.fillMaxSize().drawBehind {
                 drawRect(

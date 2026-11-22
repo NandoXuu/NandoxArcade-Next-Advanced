@@ -1,5 +1,7 @@
 package com.nandox.arcade.ui
 
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -103,6 +105,7 @@ fun GameScreen(
     var pendingDelete by remember { mutableStateOf<StateSlot?>(null) }
 
     val fx = LocalFx.current
+    val cover = rememberCover(game)
 
     fun play(state: File?) {
         fx.dive {
@@ -141,7 +144,12 @@ fun GameScreen(
                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
                     sample = 1,
                 ) {
-                    DefaultCover(Modifier.fillMaxHeight().padding(16.dp))
+                    val art = cover.image
+                    if (art != null) {
+                        Image(art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    } else {
+                        DefaultCover(Modifier.fillMaxHeight().padding(16.dp))
+                    }
                 }
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(game.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -225,6 +233,8 @@ fun GameScreen(
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
+    ConsoleBackdrop(game.platformId, cover.image)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -258,6 +268,8 @@ fun GameScreen(
                 }
             }
         }
+    }
+    CoverLoadingOverlay(cover.loading, game.title)
     }
 
     when (confirm) {

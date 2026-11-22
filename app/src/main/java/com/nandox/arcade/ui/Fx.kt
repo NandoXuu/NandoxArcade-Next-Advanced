@@ -46,10 +46,10 @@ class ScreenFx(private val scope: CoroutineScope) {
         busy = true
         scope.launch {
             coroutineScope {
-                launch { water.animateTo(1f, tween(1150, easing = LinearOutSlowInEasing)) }
+                launch { water.animateTo(1f, tween(2200, easing = LinearOutSlowInEasing)) }
                 launch {
-                    delay(260)
-                    dark.animateTo(1f, tween(1000, easing = FastOutSlowInEasing))
+                    delay(520)
+                    dark.animateTo(1f, tween(1700, easing = FastOutSlowInEasing))
                 }
             }
             val revealNow = action()
@@ -107,9 +107,9 @@ half4 main(float2 p) {
     float ring = exp(-u * u);
     float trail = smoothstep(front - reach * 0.6, front, r) * step(r, front);
     float life = 1.0 - smoothstep(0.55, 1.0, t);
-    float wave = sin(r * 0.055 - t * 26.0) * (ring + trail * 0.32) * life;
+    float wave = sin(r * 0.042 - t * 11.0) * (ring + trail * 0.32) * life;
     float2 dir = d / max(r, 1.0);
-    half4 col = content.eval(p + dir * wave * 26.0);
+    half4 col = content.eval(p + dir * wave * 20.0);
     float shade = wave * ring * life;
     col.rgb += half3(float3(0.10, 0.18, 0.30) * max(shade, 0.0));
     col.rgb *= half(1.0 - 0.10 * max(-shade, 0.0));

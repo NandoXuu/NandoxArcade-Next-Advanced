@@ -72,7 +72,7 @@ fun SectionTitle(text: String) {
 
 @Composable
 fun arcadeCardColors() = CardDefaults.cardColors(
-    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.66f),
     contentColor = MaterialTheme.colorScheme.onSurface,
 )
 
