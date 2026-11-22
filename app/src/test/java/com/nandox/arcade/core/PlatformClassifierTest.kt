@@ -40,15 +40,22 @@ class PlatformClassifierTest {
         assertEquals("snes", PlatformClassifier.classify("Game.sfc", emptyList()))
         assertEquals("snes", PlatformClassifier.classify("Game.SMC", emptyList()))
         assertEquals("gb", PlatformClassifier.classify("Game.gb", emptyList()))
-        assertEquals("gb", PlatformClassifier.classify("Game.gbc", emptyList()))
+        assertEquals("gbc", PlatformClassifier.classify("Game.gbc", emptyList()))
         assertEquals("gba", PlatformClassifier.classify("Game.gba", emptyList()))
-        assertEquals("md", PlatformClassifier.classify("Game.md", emptyList()))
-        assertEquals("md", PlatformClassifier.classify("Game.gen", emptyList()))
-        assertEquals("md", PlatformClassifier.classify("Game.smd", emptyList()))
+        assertEquals("genesis", PlatformClassifier.classify("Game.md", emptyList(), 512L * 1024))
+        assertEquals("genesis", PlatformClassifier.classify("Game.gen", emptyList(), 512L * 1024))
+        assertEquals("genesis", PlatformClassifier.classify("Game.smd", emptyList(), 512L * 1024))
     }
 
     @Test
-    fun binKeepsBeingPlayStationSoExistingLibrariesDoNotChange() {
-        assertEquals("ps1", PlatformClassifier.classify("Game.bin", emptyList()))
+    fun binWithoutAnyHintIsDecidedBySize() {
+        assertEquals(PlatformClassifier.UNKNOWN, PlatformClassifier.classify("Game.bin", emptyList()))
+        assertEquals("genesis", PlatformClassifier.classify("Game.bin", emptyList(), 2L * 1024 * 1024))
+        assertEquals("ps1", PlatformClassifier.classify("Game.bin", emptyList(), 600L * 1024 * 1024))
+    }
+
+    @Test
+    fun binInsideAPlayStationFolderStaysPlayStation() {
+        assertEquals("ps1", PlatformClassifier.classify("Game.bin", listOf("PSX")))
     }
 }

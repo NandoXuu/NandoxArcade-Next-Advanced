@@ -3,11 +3,14 @@
 # Nada é compilado aqui. Usado no Termux e no GitHub Actions.
 #
 # ABIs:
-#   armeabi-v7a  OBRIGATÓRIA. É a ARM de 32 bits das Android TVs (ex.: Philips 50PUG7406/78).
-#   arm64-v8a    opcional (celulares e TVs de 64 bits); se faltar, só avisa.
+#   armeabi-v7a  OBRIGATÓRIA para os cores leves. É a ARM de 32 bits das Android TVs.
+#   arm64-v8a    celulares e TVs de 64 bits. Recebe os cores leves E os pesados.
 #
-# Cada binário baixado é conferido pelo cabeçalho ELF (readelf -h): "armeabi-v7a" precisa ser
-# ELF32/ARM e "arm64-v8a" precisa ser ELF64/AArch64. O nome do arquivo ou da URL não prova nada.
+# Cores leves (NES, SNES, GB/GBC, GBA, Mega Drive, PS1, N64) vão nas duas ABIs.
+# Cores pesados (PSP, DS, Dreamcast, PS2) vão SÓ em arm64-v8a: a TV ARM32 não os carrega.
+#
+# Cada binário baixado é conferido pelo cabeçalho ELF (função elf_arch): "armeabi-v7a" precisa
+# ser ELF32/ARM e "arm64-v8a" precisa ser ELF64/AArch64. O nome do arquivo ou da URL não prova nada.
 #
 # Os cores vão para app/src/main/jniLibs/<abi>/ com o prefixo "lib" exigido pelo Android
 # (libmgba_libretro_android.so, ...). Os nomes precisam bater com "coreLib" em
@@ -19,12 +22,10 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BASE="https://buildbot.libretro.com/nightly/android/latest"
+ASSETS="$ROOT/app/src/main/assets/system"
 
-REQUIRED_ABIS=(armeabi-v7a)
-OPTIONAL_ABIS=(arm64-v8a)
-
-# nome do core no buildbot (sem _libretro_android.so)
-CORES=(
+# nome do core no buildbot (sem _libretro_android.so). Obrigatórios nas duas ABIs.
+LIGHT_CORES=(
   fceumm                    # Nintendo NES
   quicknes                  # Nintendo NES (alternativa)
   snes9x                    # Super Nintendo
@@ -39,84 +40,106 @@ CORES=(
   mupen64plus_next_gles2    # Nintendo 64 (alternativa)
 )
 
+# Só arm64-v8a (celular). Obrigatórios nessa ABI.
+HEAVY_ARM64_CORES=(
+  ppsspp                    # PSP
+  melonds                   # Nintendo DS
+  flycast                   # Dreamcast
+  pcsx2                     # PlayStation 2
+)
+
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-# Confere a arquitetura REAL do binário pelo cabeçalho ELF.
-verify_elf() { # $1 = arquivo, $2 = abi
-  local info
-  if command -v readelf >/dev/null 2>&1; then
-    info="$(readelf -h "$1" 2>/dev/null)" || return 1
-    case "$2" in
-      armeabi-v7a) grep -Eq 'Class:[[:space:]]+ELF32' <<<"$info" && grep -Eq 'Machine:[[:space:]]+ARM$' <<<"$info" ;;
-      arm64-v8a)   grep -Eq 'Class:[[:space:]]+ELF64' <<<"$info" && grep -Eq 'Machine:[[:space:]]+AArch64' <<<"$info" ;;
-      *) return 1 ;;
-    esac
-  elif command -v file >/dev/null 2>&1; then
-    info="$(file -b "$1")"
-    case "$2" in
-      armeabi-v7a) grep -Eq 'ELF 32-bit LSB.*ARM' <<<"$info" ;;
-      arm64-v8a)   grep -Eq 'ELF 64-bit LSB.*ARM aarch64' <<<"$info" ;;
-      *) return 1 ;;
-    esac
-  else
-    echo "ERRO: instale readelf (binutils) ou file para conferir os binários" >&2
-    return 1
+# Arquitetura real do .so, lida do cabeçalho ELF: arm32 | arm64 | other | notelf
+elf_arch() {
+  local hex cls mach
+  hex="$(od -An -tx1 -N20 "$1" 2>/dev/null | tr -d ' \n')"
+  [[ "${hex:0:8}" == "7f454c46" ]] || { echo notelf; return; }  # magic \x7fELF
+  cls="${hex:8:2}"      # 01 = 32 bits, 02 = 64 bits
+  mach="${hex:36:4}"    # e_machine (little endian): 2800 = ARM, b700 = AArch64
+  if [[ "$cls" == "01" && "$mach" == "2800" ]]; then echo arm32
+  elif [[ "$cls" == "02" && "$mach" == "b700" ]]; then echo arm64
+  else echo other
   fi
 }
 
-fetch() { # $1 = core, $2 = abi ; devolve 0 se o binário ficou correto em jniLibs
-  local core="$1" abi="$2"
-  local jni="$ROOT/app/src/main/jniLibs/$abi"
-  local out="$jni/lib${core}_libretro_android.so"
-  mkdir -p "$jni"
-  if [[ -s "$out" && "${FORCE:-0}" != "1" ]] && verify_elf "$out" "$abi"; then
-    echo "ok       ($abi) $core"
+want_arch() {
+  case "$1" in
+    armeabi-v7a) echo arm32 ;;
+    arm64-v8a) echo arm64 ;;
+    *) echo "ABI desconhecida: $1" >&2; return 1 ;;
+  esac
+}
+
+# fetch_one <abi> <core>  ->  0 = .so válido no lugar; 1 = falhou
+fetch_one() {
+  local abi="$1" core="$2" want out work cand got
+  want="$(want_arch "$abi")"
+  out="$ROOT/app/src/main/jniLibs/$abi/lib${core}_libretro_android.so"
+
+  if [[ -s "$out" && "${FORCE:-0}" != "1" && "$(elf_arch "$out")" == "$want" ]]; then
+    echo "ok       ($abi, $want) $core"
     return 0
   fi
   rm -f "$out"
-  local url="$BASE/$abi/${core}_libretro_android.so.zip"
-  local work="$tmp/$abi/$core"
+
+  work="$tmp/$abi-$core"
   mkdir -p "$work"
-  if ! curl -fL --retry 3 --retry-delay 2 -sS -o "$work/core.zip" "$url"; then
-    echo "falhou   ($abi) $core  <- $url" >&2
-    return 1
+  if curl -fL --retry 3 --retry-delay 2 -sS -o "$work/core.zip" "$BASE/$abi/${core}_libretro_android.so.zip" \
+    && unzip -oq "$work/core.zip" -d "$work"; then
+    cand="$work/${core}_libretro_android.so"
+    if [[ -s "$cand" ]]; then
+      got="$(elf_arch "$cand")"
+      if [[ "$got" == "$want" ]]; then
+        mv "$cand" "$out"
+        echo "baixado  ($abi, $got) $core ($(du -h "$out" | cut -f1))"
+        return 0
+      fi
+      echo "descartado ($abi) $core: o .so é '$got', esperado '$want'" >&2
+    fi
   fi
-  if ! unzip -oq "$work/core.zip" -d "$work" || [[ ! -s "$work/${core}_libretro_android.so" ]]; then
-    echo "zip sem ${core}_libretro_android.so ($abi)" >&2
-    return 1
-  fi
-  if ! verify_elf "$work/${core}_libretro_android.so" "$abi"; then
-    echo "ERRO: $core ($abi) NÃO tem a arquitetura esperada (cabeçalho ELF)" >&2
-    return 1
-  fi
-  mv "$work/${core}_libretro_android.so" "$out"
-  echo "baixado  ($abi) $core ($(du -h "$out" | cut -f1))"
+  return 1
 }
 
-for abi in "${REQUIRED_ABIS[@]}"; do
-  for core in "${CORES[@]}"; do
-    fetch "$core" "$abi" || { echo "ERRO: core obrigatório ausente/inválido: $core ($abi)" >&2; exit 1; }
-  done
-done
+failed=0
+for abi in armeabi-v7a arm64-v8a; do
+  jni="$ROOT/app/src/main/jniLibs/$abi"
+  mkdir -p "$jni"
+  keep_list=()
 
-for abi in "${OPTIONAL_ABIS[@]}"; do
-  for core in "${CORES[@]}"; do
-    fetch "$core" "$abi" || echo "aviso: $core indisponível para $abi; esse console não terá core nessa ABI"
+  for core in "${LIGHT_CORES[@]}"; do
+    keep_list+=("lib${core}_libretro_android.so")
+    fetch_one "$abi" "$core" || { echo "ERRO: core obrigatório ausente/inválido: $core ($abi)" >&2; failed=1; }
   done
-done
 
-# Remove binários de cores que não fazem mais parte da lista (ex.: Flycast, melonDS, PPSSPP, PCSX2),
-# para que não voltem ao APK por restos de uma execução antiga.
-for dir in "$ROOT"/app/src/main/jniLibs/*/; do
-  [[ -d "$dir" ]] || continue
-  for so in "$dir"lib*_libretro_android.so; do
-    [[ -e "$so" ]] || continue
-    name="$(basename "$so")"; name="${name#lib}"; name="${name%_libretro_android.so}"
+  if [[ "$abi" == "arm64-v8a" ]]; then
+    for core in "${HEAVY_ARM64_CORES[@]}"; do
+      keep_list+=("lib${core}_libretro_android.so")
+      fetch_one "$abi" "$core" || { echo "ERRO: core obrigatório ausente/inválido: $core ($abi)" >&2; failed=1; }
+    done
+  fi
+
+  # Remove restos de execuções antigas que não fazem mais parte da lista desta ABI
+  # (ex.: um core pesado que apareceu na pasta ARM32).
+  for f in "$jni"/lib*_libretro_android.so; do
+    [[ -e "$f" ]] || continue
     keep=0
-    for core in "${CORES[@]}"; do [[ "$core" == "$name" ]] && keep=1; done
-    if [[ "$keep" == "0" ]]; then rm -f "$so"; echo "removido (fora da lista) $(basename "$dir")/$(basename "$so")"; fi
+    for e in "${keep_list[@]}"; do [[ "$(basename "$f")" == "$e" ]] && keep=1; done
+    if [[ "$keep" -eq 0 ]]; then rm -f "$f"; echo "removido (fora da lista) $abi/$(basename "$f")"; fi
   done
 done
+
+[[ "$failed" -eq 0 ]] || { echo "Build interrompido: faltam cores obrigatórios." >&2; exit 1; }
+
+# O core do PPSSPP precisa de fontes/atlas em <system>/PPSSPP/. O app descompacta no primeiro uso.
+mkdir -p "$ASSETS"
+pp="$ASSETS/PPSSPP.zip"
+if [[ ! -s "$pp" || "${FORCE:-0}" == "1" ]]; then
+  curl -fL --retry 3 --retry-delay 2 -sS -o "$pp" "https://buildbot.libretro.com/assets/system/PPSSPP.zip"
+  echo "baixado  PPSSPP.zip ($(du -h "$pp" | cut -f1))"
+else
+  echo "ok       PPSSPP.zip"
+fi
 
 echo "Pronto. Cores em: $ROOT/app/src/main/jniLibs/"

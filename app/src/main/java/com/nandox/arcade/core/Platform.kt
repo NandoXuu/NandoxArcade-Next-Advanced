@@ -13,7 +13,7 @@ object Platforms {
         Platform("snes", "Super Nintendo", "Nintendo", setOf("sfc", "smc")),
         Platform("gb", "Game Boy", "Nintendo", setOf("gb")),
         Platform("gbc", "Game Boy Color", "Nintendo", setOf("gbc")),
-        Platform("genesis", "Mega Drive / Genesis", "Sega", setOf("md", "gen", "bin")),
+        Platform("genesis", "Mega Drive / Genesis", "Sega", setOf("md", "gen", "smd", "bin")),
         Platform("ps1", "PlayStation", "Sony", setOf("cue", "bin", "iso", "chd", "pbp")),
         Platform("ps2", "PlayStation 2", "Sony", setOf("iso", "chd", "cso")),
         Platform("psp", "PSP", "Sony", setOf("iso", "cso", "pbp")),

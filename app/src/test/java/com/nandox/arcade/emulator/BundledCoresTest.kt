@@ -36,10 +36,16 @@ class BundledCoresTest {
     }
 
     @Test
-    fun nativeCoresComeWithEveryPlatformOnlyOnce() {
+    fun nativeCoresForTheSamePlatformHaveDistinctPriorities() {
         val natives = PluginLoader.load(pluginsDir).manifests.filter { it.type == PluginType.NATIVE_CORE }
-        val platforms = natives.flatMap { it.platforms }
-        assertEquals("duas cores nativos para a mesma plataforma", platforms.size, platforms.toSet().size)
+        val byPlatform = natives.flatMap { m -> m.platforms.map { it to m } }.groupBy({ it.first }, { it.second })
+        for ((platform, cores) in byPlatform) {
+            assertEquals(
+                "cores de $platform com a mesma prioridade (ordem indefinida): ${cores.map { it.id }}",
+                cores.size,
+                cores.map { it.priority }.toSet().size,
+            )
+        }
     }
 
     @Test
@@ -54,7 +60,7 @@ class BundledCoresTest {
     fun lightPlatformsAreCoveredByNativeCores() {
         val natives = PluginLoader.load(pluginsDir).manifests.filter { it.type == PluginType.NATIVE_CORE }
         val covered = natives.flatMap { it.platforms }.toSet()
-        for (p in listOf("nes", "snes", "gb", "gba", "md", "n64", "ps1", "psp", "nds", "dreamcast", "ps2")) {
+        for (p in listOf("nes", "snes", "gb", "gbc", "gba", "genesis", "n64", "ps1", "psp", "nds", "dreamcast", "ps2")) {
             assertTrue("sem core nativo para $p", p in covered)
         }
     }
